@@ -1,0 +1,373 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<title>Recurrence Engine — Visual Test Harness</title>
+<style>
+  :root {
+    --bg: #0f1115; --panel: #171a21; --border: #2a2f3a; --text: #e6e8ec;
+    --muted: #8a90a0; --accent: #5b8cff; --accent2: #ffb454; --danger: #ff6b6b; --ok: #4ade80;
+  }
+  * { box-sizing: border-box; }
+  body {
+    margin: 0; font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+    background: var(--bg); color: var(--text); padding: 24px;
+  }
+  h1 { font-size: 20px; margin: 0 0 4px; }
+  .sub { color: var(--muted); font-size: 13px; margin-bottom: 20px; }
+  .layout { display: grid; grid-template-columns: 340px 1fr; gap: 20px; align-items: start; }
+  .panel { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 16px; }
+  label { display: block; font-size: 12px; color: var(--muted); margin: 10px 0 4px; }
+  input, select { width: 100%; padding: 7px 8px; background: #0d0f14; border: 1px solid var(--border);
+    color: var(--text); border-radius: 6px; font-size: 13px; }
+  .row { display: flex; gap: 8px; }
+  .row > * { flex: 1; }
+  .weekdays { display: flex; gap: 4px; flex-wrap: wrap; margin-top: 4px; }
+  .weekdays label { display: flex; align-items: center; gap: 4px; background: #0d0f14; border: 1px solid var(--border);
+    padding: 4px 8px; border-radius: 6px; font-size: 12px; color: var(--text); margin: 0; cursor: pointer; }
+  .weekdays input { width: auto; }
+  button { background: var(--accent); color: #fff; border: none; padding: 9px 14px; border-radius: 6px;
+    font-size: 13px; cursor: pointer; margin-top: 14px; width: 100%; font-weight: 600; }
+  button:hover { opacity: .9; }
+  .presets { margin-top: 18px; }
+  .presets h3 { font-size: 12px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin-bottom: 8px; }
+  .preset-btn { background: #0d0f14; border: 1px solid var(--border); color: var(--text); text-align: left;
+    font-weight: 400; margin-top: 6px; font-size: 12px; line-height: 1.4; padding: 8px 10px; }
+  .preset-btn:hover { border-color: var(--accent); opacity: 1; }
+  .req { font-size: 11px; color: var(--accent2); display: block; margin-top: 2px; }
+  #error { display: none; background: #2a1416; border: 1px solid var(--danger); color: #ffb3b3;
+    padding: 10px 12px; border-radius: 8px; font-size: 13px; margin-bottom: 14px; }
+  #summary { font-size: 13px; color: var(--muted); margin-bottom: 14px; }
+  #summary b { color: var(--text); }
+  .months { display: flex; flex-wrap: wrap; gap: 16px; }
+  .month { background: var(--panel); border: 1px solid var(--border); border-radius: 10px; padding: 12px; width: 240px; }
+  .month h4 { margin: 0 0 8px; font-size: 13px; text-align: center; }
+  .grid7 { display: grid; grid-template-columns: repeat(7, 1fr); gap: 3px; }
+  .grid7 .dow { font-size: 10px; color: var(--muted); text-align: center; padding-bottom: 4px; }
+  .day { font-size: 11px; text-align: center; padding: 5px 0; border-radius: 4px; color: var(--muted); }
+  .day.pad { visibility: hidden; }
+  .day.hit { background: var(--accent); color: #fff; font-weight: 700; }
+  .day.start { outline: 2px solid var(--accent2); outline-offset: -2px; }
+  .day.out-of-window { opacity: .35; }
+  .list { font-size: 12px; color: var(--muted); margin-top: 16px; word-break: break-all; }
+  .list b { color: var(--text); }
+  .section-label { font-size: 11px; color: var(--muted); text-transform: uppercase; letter-spacing: .05em; margin: 0 0 8px; }
+  .note { font-size: 11px; color: var(--muted); margin-top: 8px; line-height: 1.5; }
+  .note code { color: var(--accent2); }
+</style>
+</head>
+<body>
+
+<h1>Recurrence Engine — Visual Test Harness</h1>
+<div class="sub">Fill a rule + window, see exactly which dates <code>get_occurrences</code> returns. Preset buttons reproduce the trial brief's own test cases.</div>
+
+<div class="layout">
+  <div>
+    <div class="panel">
+      <div class="section-label">1. Rule — start_date / pattern / end</div>
+      <label>Start date</label>
+      <input type="date" id="start_date" value="2024-01-31">
+
+      <label>Pattern</label>
+      <select id="pattern_type">
+        <option value="monthly" selected>Monthly (day-of-month)</option>
+        <option value="weekly">Weekly (weekdays)</option>
+        <option value="daily">Daily (every N days)</option>
+        <option value="one_off">One-off</option>
+      </select>
+
+      <div id="pattern_fields"></div>
+
+      <label>End condition</label>
+      <select id="end_type">
+        <option value="never" selected>Never</option>
+        <option value="end_date">Until a date</option>
+        <option value="after_count">After K occurrences</option>
+      </select>
+      <div id="end_fields"></div>
+    </div>
+
+    <div class="panel" style="margin-top:16px;">
+      <div class="section-label">2. Query window — the get_occurrences(rule, window_start, window_end) call</div>
+      <div class="row">
+        <div>
+          <label>Window start</label>
+          <input type="date" id="window_start" value="2024-01-01">
+        </div>
+        <div>
+          <label>Window end</label>
+          <input type="date" id="window_end" value="2024-05-31">
+        </div>
+      </div>
+      <div class="note">
+        Still a real argument to <code>get_occurrences</code> — it's the range you're
+        asking about, not part of the rule itself. A rule has one fixed occurrence
+        sequence; the window just decides which slice of it you see.
+      </div>
+      <button onclick="runQuery()">Run get_occurrences</button>
+    </div>
+
+    <div class="presets">
+      <h3>Brief test cases</h3>
+
+      <div class="req" style="margin:2px 0 4px;">Patterns to support</div>
+      <button class="preset-btn" onclick="preset('oneoff')">
+        One-off
+        <span class="req">single due date, no recurrence</span>
+      </button>
+      <button class="preset-btn" onclick="preset('daily')">
+        Daily, every N days
+        <span class="req">spacing + partial-window clipping</span>
+      </button>
+      <button class="preset-btn" onclick="preset('weekly')">
+        Weekly on Mon/Wed/Fri, every N weeks
+        <span class="req">weekday expansion + interval-week skipping</span>
+      </button>
+      <button class="preset-btn" onclick="preset('monthly')">
+        Monthly on a day-of-month
+        <span class="req">the 15th, ordinary months</span>
+      </button>
+
+      <div class="req" style="margin:12px 0 4px;">What they said they're really testing</div>
+      <button class="preset-btn" onclick="preset('monthend')">
+        Month-end handling
+        <span class="req">"monthly on the 31st" in February — clamp vs skip</span>
+      </button>
+      <button class="preset-btn" onclick="preset('mismatch')">
+        Start date doesn't match pattern
+        <span class="req">start_date on the 20th, rule targets the 15th</span>
+      </button>
+      <button class="preset-btn" onclick="preset('aftercount')">
+        End condition: after 5 occurrences
+        <span class="req">must be exact, independent of query window</span>
+      </button>
+      <button class="preset-btn" onclick="preset('untildate')">
+        End condition: until March 31
+        <span class="req">inclusive cutoff, exact</span>
+      </button>
+      <button class="preset-btn" onclick="preset('invalid')">
+        Invalid rule (e.g. day 32)
+        <span class="req">fails loudly instead of silently returning nothing</span>
+      </button>
+    </div>
+  </div>
+
+  <div>
+    <div class="panel" style="margin-bottom:16px;">
+      <div class="section-label">3. Debug / visualization (UI-only — not part of the engine)</div>
+      <div class="note" style="margin-top:0;">
+        Everything below is built in the browser from the plain list <code>get_occurrences</code>
+        returns. The engine has no concept of a calendar grid or colors — this is purely
+        to help you see the result. The raw return value is the date list, shown as text below.
+      </div>
+    </div>
+    <div id="error"></div>
+    <div id="summary">Run a query to see results.</div>
+    <div class="list" id="list"></div>
+    <div class="months" id="months"></div>
+  </div>
+</div>
+
+<script>
+const WEEKDAY_LABELS = ['Mon','Tue','Wed','Thu','Fri','Sat','Sun'];
+
+function patternFieldsHTML(type) {
+  if (type === 'monthly') {
+    return `<label>Day of month</label><input type="number" id="day_of_month" min="1" max="31" value="31">`;
+  }
+  if (type === 'daily') {
+    return `<label>Every N days</label><input type="number" id="interval_days" min="1" value="3">`;
+  }
+  if (type === 'weekly') {
+    let boxes = WEEKDAY_LABELS.map((l, i) =>
+      `<label><input type="checkbox" class="wd" value="${i}" ${(i===0||i===2||i===4)?'checked':''}> ${l}</label>`
+    ).join('');
+    return `<label>Weekdays</label><div class="weekdays">${boxes}</div>
+            <label>Every N weeks</label><input type="number" id="interval_weeks" min="1" value="1">`;
+  }
+  return '<div style="color:#8a90a0;font-size:12px;margin-top:8px;">No extra fields — fires once on start date.</div>';
+}
+
+function endFieldsHTML(type) {
+  if (type === 'end_date') return `<label>End date (inclusive)</label><input type="date" id="end_date_val" value="2024-03-31">`;
+  if (type === 'after_count') return `<label>After K occurrences</label><input type="number" id="after_count_val" min="1" value="5">`;
+  return '';
+}
+
+const patternSel = document.getElementById('pattern_type');
+const endSel = document.getElementById('end_type');
+function refreshPatternFields() { document.getElementById('pattern_fields').innerHTML = patternFieldsHTML(patternSel.value); }
+function refreshEndFields() { document.getElementById('end_fields').innerHTML = endFieldsHTML(endSel.value); }
+patternSel.onchange = refreshPatternFields;
+endSel.onchange = refreshEndFields;
+refreshPatternFields();
+refreshEndFields();
+
+function collectPayload() {
+  const payload = {
+    start_date: document.getElementById('start_date').value,
+    pattern_type: patternSel.value,
+    end_type: endSel.value,
+    window_start: document.getElementById('window_start').value,
+    window_end: document.getElementById('window_end').value,
+  };
+  if (payload.pattern_type === 'monthly') payload.day_of_month = document.getElementById('day_of_month').value;
+  if (payload.pattern_type === 'daily') payload.interval_days = document.getElementById('interval_days').value;
+  if (payload.pattern_type === 'weekly') {
+    payload.weekdays = [...document.querySelectorAll('.wd:checked')].map(el => el.value);
+    payload.interval_weeks = document.getElementById('interval_weeks').value;
+  }
+  if (payload.end_type === 'end_date') payload.end_date = document.getElementById('end_date_val').value;
+  if (payload.end_type === 'after_count') payload.after_count = document.getElementById('after_count_val').value;
+  return payload;
+}
+
+async function runQuery() {
+  const payload = collectPayload();
+  const errBox = document.getElementById('error');
+  errBox.style.display = 'none';
+  const res = await fetch('/api/occurrences', {
+    method: 'POST', headers: {'Content-Type': 'application/json'}, body: JSON.stringify(payload)
+  });
+  const data = await res.json();
+  if (!data.ok) {
+    errBox.textContent = 'Error: ' + data.error;
+    errBox.style.display = 'block';
+    document.getElementById('summary').innerHTML = '';
+    document.getElementById('list').innerHTML = '';
+    document.getElementById('months').innerHTML = '';
+    return;
+  }
+  render(payload, data.occurrences);
+}
+
+function render(payload, occurrences) {
+  document.getElementById('summary').innerHTML =
+    `<b>${occurrences.length}</b> occurrence(s) in window ` +
+    `<b>${payload.window_start}</b> to <b>${payload.window_end}</b>.`;
+  document.getElementById('list').innerHTML = '<b>Dates:</b> ' + (occurrences.length ? occurrences.join(', ') : '(none)');
+  renderMonths(payload, occurrences);
+}
+
+function renderMonths(payload, occurrences) {
+  const hitSet = new Set(occurrences);
+  const start = new Date(payload.window_start + 'T00:00:00');
+  const end = new Date(payload.window_end + 'T00:00:00');
+  const startDateStr = payload.start_date;
+
+  const container = document.getElementById('months');
+  container.innerHTML = '';
+
+  let cursor = new Date(start.getFullYear(), start.getMonth(), 1);
+  const last = new Date(end.getFullYear(), end.getMonth(), 1);
+
+  while (cursor <= last) {
+    const year = cursor.getFullYear(), month = cursor.getMonth();
+    const monthDiv = document.createElement('div');
+    monthDiv.className = 'month';
+    const monthName = cursor.toLocaleString('en-US', { month: 'long', year: 'numeric' });
+    monthDiv.innerHTML = `<h4>${monthName}</h4>`;
+
+    const grid = document.createElement('div');
+    grid.className = 'grid7';
+    ['Mo','Tu','We','Th','Fr','Sa','Su'].forEach(d => {
+      const el = document.createElement('div'); el.className = 'dow'; el.textContent = d; grid.appendChild(el);
+    });
+
+    const firstOfMonth = new Date(year, month, 1);
+    const leadingBlank = (firstOfMonth.getDay() + 6) % 7; // Mon=0
+    for (let i = 0; i < leadingBlank; i++) {
+      const el = document.createElement('div'); el.className = 'day pad'; grid.appendChild(el);
+    }
+    const daysInMonth = new Date(year, month + 1, 0).getDate();
+    for (let d = 1; d <= daysInMonth; d++) {
+      const iso = `${year}-${String(month+1).padStart(2,'0')}-${String(d).padStart(2,'0')}`;
+      const el = document.createElement('div');
+      el.className = 'day';
+      el.textContent = d;
+      if (hitSet.has(iso)) el.classList.add('hit');
+      if (iso === startDateStr) el.classList.add('start');
+      const dObj = new Date(year, month, d);
+      if (dObj < start || dObj > end) el.classList.add('out-of-window');
+      grid.appendChild(el);
+    }
+    monthDiv.appendChild(grid);
+    container.appendChild(monthDiv);
+    cursor = new Date(year, month + 1, 1);
+  }
+}
+
+function setPatternType(t) { patternSel.value = t; refreshPatternFields(); }
+function setEndType(t) { endSel.value = t; refreshEndFields(); }
+
+function preset(name) {
+  if (name === 'monthend') {
+    document.getElementById('start_date').value = '2024-01-31';
+    setPatternType('monthly');
+    document.getElementById('day_of_month').value = 31;
+    setEndType('never');
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-05-31';
+  } else if (name === 'mismatch') {
+    document.getElementById('start_date').value = '2024-01-20';
+    setPatternType('monthly');
+    document.getElementById('day_of_month').value = 15;
+    setEndType('never');
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-03-31';
+  } else if (name === 'aftercount') {
+    document.getElementById('start_date').value = '2024-01-15';
+    setPatternType('monthly');
+    document.getElementById('day_of_month').value = 15;
+    setEndType('after_count');
+    document.getElementById('after_count_val').value = 5;
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-12-31';
+  } else if (name === 'untildate') {
+    document.getElementById('start_date').value = '2024-01-15';
+    setPatternType('monthly');
+    document.getElementById('day_of_month').value = 31;
+    setEndType('end_date');
+    document.getElementById('end_date_val').value = '2024-03-31';
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-12-31';
+  } else if (name === 'oneoff') {
+    document.getElementById('start_date').value = '2024-03-10';
+    setPatternType('one_off');
+    setEndType('never');
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-12-31';
+  } else if (name === 'daily') {
+    document.getElementById('start_date').value = '2024-01-01';
+    setPatternType('daily');
+    document.getElementById('interval_days').value = 3;
+    setEndType('never');
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-01-15';
+  } else if (name === 'weekly') {
+    document.getElementById('start_date').value = '2024-01-01'; // a Monday
+    setPatternType('weekly'); // defaults to Mon/Wed/Fri, every 1 week
+    document.getElementById('interval_weeks').value = 1;
+    setEndType('never');
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-01-14';
+  } else if (name === 'monthly') {
+    document.getElementById('start_date').value = '2024-01-15';
+    setPatternType('monthly');
+    document.getElementById('day_of_month').value = 15;
+    setEndType('never');
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-04-30';
+  } else if (name === 'invalid') {
+    document.getElementById('start_date').value = '2024-01-15';
+    setPatternType('monthly');
+    document.getElementById('day_of_month').value = 32; // out of 1-31 range, on purpose
+    setEndType('never');
+    document.getElementById('window_start').value = '2024-01-01';
+    document.getElementById('window_end').value = '2024-12-31';
+  }
+  runQuery();
+}
+</script>
+</body>
+</html>
